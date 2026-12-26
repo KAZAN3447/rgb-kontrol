@@ -1,6 +1,6 @@
 [package]
 name = "rgb-kontrol"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 description = "RAM, anakart ve kasa fanı RGB kontrolü"
 publish = false
@@ -12,6 +12,7 @@ serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
 eframe = { version = "0.38", default-features = false, features = ["accesskit"] } # ekran okuyucu
+hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
 tray-icon = { version = "0.29", default-features = false }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation", "Win32_Security", "Win32_System_Threading", "Win32_System_Registry", "Win32_System_Services",

@@ -3,7 +3,9 @@
 use crate::config::{Config, Groups, Profile, ZoneConf};
 use crate::demo::Demo;
 use crate::engine::Engine;
-use crate::openrgb::{Client, Error, Result};
+use crate::hardware::Hardware;
+use crate::nzxt::Nzxt;
+use crate::openrgb::{Backend, Client, Error, Result};
 use crate::platform::{self, Diag};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -40,6 +42,7 @@ pub struct Core {
     pub engine: Arc<Engine>,
     address: Option<String>,
     path: PathBuf,
+    board: Arc<Nzxt>,
     state: Mutex<State>,
 }
 
@@ -49,6 +52,7 @@ impl Core {
             engine: Engine::new(cfg.clone()),
             address,
             path,
+            board: Arc::new(Nzxt::new()),
             state: Mutex::new(State { cfg, ..State::default() }),
         });
         core.engine.spawn();
@@ -88,21 +92,35 @@ impl Core {
         self.status() == Status::Demo
     }
 
+    fn hardware(&self, openrgb: Option<Arc<dyn Backend>>) -> Option<Arc<dyn Backend>> {
+        Some(Arc::new(Hardware { openrgb, board: self.board.clone() }))
+    }
+
     fn connect_loop(&self) {
+        // OpenRGB yokken doğrudan sürülen anakart devrede mi?
+        let mut standalone = false;
         loop {
             if self.is_demo() {
+                standalone = false;
                 thread::sleep(POLL);
                 continue;
             }
             let addr = self.address.clone().unwrap_or_else(|| self.config().address);
-            let res = Client::connect(&addr, "RGB Kontrol", Duration::from_secs(2)).and_then(|c| self.serve(c));
+            let client = Client::connect(&addr, "RGB Kontrol", Duration::from_secs(2));
+            standalone &= client.is_err();
+            let res = client.and_then(|c| self.serve(c));
             if self.is_demo() {
                 continue;
             }
             if let Err(e) = res {
                 self.state.lock().unwrap().status = Status::Offline(e.to_string());
             }
-            let _ = self.engine.set_backend(None);
+            if !standalone || self.engine.device_count() == 0 {
+                if let Err(e) = self.engine.set_backend(self.hardware(None)) {
+                    crate::log(e.to_string());
+                }
+                standalone = true;
+            }
             let until = Instant::now() + RETRY;
             while Instant::now() < until && !self.is_demo() {
                 thread::sleep(POLL);
@@ -113,7 +131,7 @@ impl Core {
     /// Bağlantı kopana kadar aygıtları güncel tutar.
     fn serve(&self, client: Client) -> Result<()> {
         let client = Arc::new(client);
-        self.engine.set_backend(Some(client.clone()))?;
+        self.engine.set_backend(self.hardware(Some(client.clone())))?;
         {
             let mut s = self.state.lock().unwrap();
             if s.status == Status::Demo {
@@ -163,9 +181,21 @@ impl Core {
 
     pub fn rescan(&self) {
         let c = self.state.lock().unwrap().client.clone();
-        if let Some(Err(e)) = c.map(|c| c.rescan()) {
-            self.report(e);
+        match c.map(|c| c.rescan()) {
+            Some(Ok(())) => {} // bitince OpenRGB haber verir, serve() yeniden yükler
+            Some(Err(e)) => self.report(e),
+            None => self.reload(),
         }
+    }
+
+    /// USB ve ağ beklemeleri arayüzü dondurmasın diye ayrı iş parçacığında çalışır.
+    fn reload(&self) {
+        let e = self.engine.clone();
+        thread::spawn(move || {
+            if let Err(e) = e.reload() {
+                crate::log(e.to_string());
+            }
+        });
     }
 
     /// Yönetici izni penceresi beklenirken arayüz donmasın diye ayrı iş parçacığında çalışır.
@@ -231,12 +261,7 @@ impl Core {
 
     pub fn set_zone(self: &Arc<Self>, key: &str, z: ZoneConf) {
         self.update(|c| c.zones.insert(key.into(), z));
-        let c = self.clone();
-        thread::spawn(move || {
-            if let Err(e) = c.engine.reload() {
-                c.report(e);
-            }
-        });
+        self.reload();
     }
 
     pub fn save_profile(&self, name: &str) {

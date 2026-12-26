@@ -59,10 +59,14 @@ impl Hsv {
     }
 }
 
+/// Uyarılarda düğmelere ayrılan genişlik.
+const NOTICE_ACTIONS: f32 = 250.0;
+
 pub struct Window {
     core: Arc<Core>,
     scope: Scope,
     show_devices: bool,
+    show_setup: bool,
     second: bool, // düzenlenen renk
     /// Gri ve siyahta kaybolan ton/doygunluk bilgisi burada yaşar.
     hsv: Hsv,
@@ -81,6 +85,7 @@ impl Window {
             core,
             scope: Scope::All,
             show_devices: false,
+            show_setup: false,
             second: false,
             hsv: Hsv::default(),
             hsv_of: Color::BLACK,
@@ -92,7 +97,7 @@ impl Window {
         }
     }
 
-    fn top_bar(&mut self, ui: &mut Ui, status: &Status, accent: Color32) {
+    fn top_bar(&mut self, ui: &mut Ui, status: &Status, ready: bool, accent: Color32) {
         ui.horizontal_centered(|ui| {
             ui.label(RichText::new("RGB Kontrol").font(bold(19.0)));
             ui.add_space(12.0);
@@ -100,6 +105,7 @@ impl Window {
             let (dot, text) = match status {
                 Status::Online(name) => (GOOD, format!("{name}, {n} aygıt")),
                 Status::Demo => (WARN, "Demo: gerçek donanıma bağlı değil".into()),
+                _ if n > 0 => (WARN, format!("OpenRGB bağlı değil, {n} aygıt")),
                 Status::Connecting => (MUTED, "Bağlanıyor".into()),
                 Status::Offline(_) => (WARN, "Bağlı değil".into()),
             };
@@ -114,7 +120,6 @@ impl Window {
                     self.core.toggle_power();
                 }
                 ui.add_space(12.0);
-                let ready = matches!(status, Status::Online(_) | Status::Demo);
                 let label = if self.show_devices { "Kasaya dön" } else { "Aygıtlar ve ayarlar" };
                 if ready && ui.button(label).clicked() {
                     self.show_devices = !self.show_devices;
@@ -349,7 +354,9 @@ impl Window {
         if close {
             self.error = None;
         }
-        let Status::Online(_) = status else { return };
+        if *status == Status::Demo || snap.zones.is_empty() && !matches!(status, Status::Online(_)) {
+            return;
+        }
         let d = self.core.diag();
         if !d.conflicts.is_empty() {
             let t = format!(
@@ -358,7 +365,13 @@ impl Window {
             );
             notice(ui, WARN, &t, |_| {});
         }
-        if !snap.zones.iter().any(|z| z.group == Group::Ram) {
+        if !matches!(status, Status::Online(_)) {
+            let t = "RAM ve diğer aygıtlar için OpenRGB gerekiyor, şu an bağlı değil.";
+            let label = if self.show_setup { "Kasaya dön" } else { "Kurulum adımları" };
+            let mut hit = false;
+            notice(ui, MUTED, t, |ui| hit = ui.button(label).clicked());
+            self.show_setup ^= hit;
+        } else if !snap.zones.iter().any(|z| z.group == Group::Ram) {
             let t = if cfg!(windows) && !d.pawnio {
                 "RAM bulunamadı. RAM ışıkları için PawnIO sürücüsü gerekiyor; kurduktan sonra OpenRGB'yi yeniden başlat."
             } else {
@@ -388,21 +401,27 @@ impl Window {
 
 fn notice(ui: &mut Ui, color: Color32, text: &str, actions: impl FnOnce(&mut Ui)) {
     Frame::new().fill(PANEL).corner_radius(6).inner_margin(Margin::symmetric(14, 9)).show(ui, |ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.set_min_height(30.0);
+        // Düğmeler sağda; yükseklik sınırlanmazsa ortalama bütün pencereyi kaplar.
+        let color = if color == MUTED { TEXT } else { color };
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let galley = ui.painter().layout(text.into(), font, color, ui.available_width() - NOTICE_ACTIONS);
+        let size = egui::vec2(ui.available_width(), galley.size().y.max(30.0));
+        ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+            ui.set_min_size(size);
             actions(ui);
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.add(egui::Label::new(RichText::new(text).color(if color == MUTED { TEXT } else { color })).wrap());
-            });
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.label(galley));
         });
     });
+    ui.add_space(4.0);
 }
 
 impl eframe::App for Window {
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         let status = self.core.status();
         let snap = self.core.engine.snapshot();
-        let ready = matches!(status, Status::Online(_) | Status::Demo);
+        let online = matches!(status, Status::Online(_) | Status::Demo);
+        // Doğrudan sürülen anakart OpenRGB olmadan da yönetilebilir.
+        let ready = online || (!snap.zones.is_empty() && !self.show_setup);
         let cfg = self.core.config();
         let lead = match self.scope {
             Scope::One(g) => g,
@@ -414,7 +433,7 @@ impl eframe::App for Window {
         egui::Panel::top("ust")
             .exact_size(56.0)
             .frame(bar(PANEL, Margin::symmetric(18, 0)))
-            .show(ui, |ui| self.top_bar(ui, &status, accent));
+            .show(ui, |ui| self.top_bar(ui, &status, ready, accent));
         if !ready {
             egui::CentralPanel::default().frame(bar(BG, Margin::same(24))).show(ui, |ui| {
                 self.notices(ui, &snap, &status);

@@ -19,7 +19,7 @@ impl Window {
                     ui.label(RichText::new("Donanıma bağlan").font(bold(26.0)));
                     ui.label(
                         RichText::new(
-                            "RGB Kontrol ışıklarla OpenRGB üzerinden konuşur. Kurulum tamamlanınca bağlantı kendiliğinden kurulur.",
+                            "RGB Kontrol RAM'e ve çoğu aygıta OpenRGB üzerinden ulaşır. Kurulum tamamlanınca bağlantı kendiliğinden kurulur.",
                         )
                         .color(MUTED),
                     );

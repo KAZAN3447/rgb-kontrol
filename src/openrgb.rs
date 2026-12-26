@@ -114,14 +114,14 @@ pub struct Device {
     pub colors: Vec<Color>,
 }
 
-/// Motorun gördüğü donanım kaynağı: gerçek sunucu veya demo.
+/// Motorun gördüğü donanım kaynağı.
 pub trait Backend: Send + Sync {
     fn devices(&self) -> Result<Vec<Device>>;
     fn update_leds(&self, dev: u32, colors: &[Color]) -> Result<()>;
     fn update_mode(&self, dev: u32, idx: usize, mode: &Mode) -> Result<()>;
     fn resize_zone(&self, dev: u32, zone: usize, size: u32) -> Result<()>;
-    /// Sunucu her komutu onaylıyorsa kareler donanımın hızına göre gönderilebilir.
-    fn has_acks(&self) -> bool;
+    /// Aygıt her komutu onaylıyorsa kareler donanımın hızına göre gönderilebilir.
+    fn has_acks(&self, dev: u32) -> bool;
 }
 
 // ---- Paket okuma ve yazma ----
@@ -418,7 +418,7 @@ impl Client {
 
     /// Komutu yollar; sunucu destekliyorsa donanım işini bitirene kadar bekler.
     fn command(&self, dev: u32, pkt: u32, data: &[u8]) -> Result<()> {
-        if !self.has_acks() {
+        if !self.has_acks(dev) {
             return self.write(dev, pkt, data);
         }
         let (tx, rx) = channel();
@@ -526,7 +526,7 @@ impl Backend for Client {
         self.command(dev, PKT_RESIZE, &words(&[zone as u32, size]))
     }
 
-    fn has_acks(&self) -> bool {
+    fn has_acks(&self, _: u32) -> bool {
         self.protocol() >= 6
     }
 }

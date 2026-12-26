@@ -73,7 +73,7 @@ struct Loop {
 impl Loop {
     fn new(backend: Arc<dyn Backend>, dev: Device, shared: Shared) -> Loop {
         let (mode, drive) = pick_mode(&dev);
-        let interval = match (backend.has_acks(), dev.kind == TYPE_DRAM) {
+        let interval = match (backend.has_acks(dev.id), dev.kind == TYPE_DRAM) {
             (true, true) => DRAM,
             (true, false) => LIVE,
             (false, true) => NO_ACK_DRAM,

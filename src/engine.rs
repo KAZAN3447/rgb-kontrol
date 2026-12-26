@@ -29,6 +29,7 @@ struct Inner {
     last: Option<SystemTime>,
     reforce: Option<Instant>,
     preview: Vec<Vec<Color>>, // bölge başına renkler
+    logged: String,           // günlüğe son yazılan aygıt listesi
 }
 
 pub struct Engine {
@@ -133,6 +134,14 @@ impl Engine {
         g.workers = devs.iter().map(|d| Worker::new(backend.clone(), d.clone())).collect();
         g.devs = devs;
         g.preview.clear();
+        let mut list = String::new();
+        for z in g.zones.iter() {
+            list += &format!("\n    {} / {}: {} LED, {:?}", z.device, z.name, z.led_count, z.drive);
+        }
+        if list != g.logged {
+            crate::log(format!("{} aygıt:{list}", g.devs.len()));
+            g.logged = list;
+        }
         Ok(())
     }
 
@@ -265,7 +274,7 @@ mod tests {
             self.devs.lock().unwrap()[dev as usize].zones[z].leds_count = n;
             Ok(())
         }
-        fn has_acks(&self) -> bool {
+        fn has_acks(&self, _: u32) -> bool {
             true
         }
     }

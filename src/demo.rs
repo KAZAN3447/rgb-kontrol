@@ -56,7 +56,7 @@ impl Backend for Demo {
         self.0.lock().unwrap()[dev as usize].zones[zone].leds_count = size;
         Ok(())
     }
-    fn has_acks(&self) -> bool {
+    fn has_acks(&self, _: u32) -> bool {
         true
     }
 }

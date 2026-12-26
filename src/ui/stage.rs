@@ -78,7 +78,13 @@ pub fn show(ui: &mut Ui, snap: &Snapshot, selected: Option<Group>, accent: Color
     let of = |g: Group| -> Vec<(&ZoneView, &[Color])> {
         snap.zones.iter().zip(&snap.colors).filter(|(z, _)| z.group == g).map(|(z, c)| (z, c.as_slice())).collect()
     };
-    let (ram, board, fans, other) = (of(Group::Ram), of(Group::Anakart), of(Group::Fan), of(Group::Diger));
+    let (ram, board, mut fans, other) = (of(Group::Ram), of(Group::Anakart), of(Group::Fan), of(Group::Diger));
+    // Boş girişler fan gibi görünmesin; hiç fan tanımlı değilse biri ayara götürmek için kalır.
+    if fans.iter().any(|(z, _)| z.led_count > 0) {
+        fans.retain(|(z, _)| z.led_count > 0);
+    } else {
+        fans.truncate(1);
+    }
     let case_h = if other.is_empty() { 572.0 } else { 506.0 };
 
     painter.rect(
