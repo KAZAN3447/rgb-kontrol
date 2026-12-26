@@ -6,7 +6,7 @@ RAM, anakart ve kasa fanı ışıklarını tek pencereden yönetir. Işıklarla 
 
 1. [PawnIO](https://pawnio.eu/) sürücüsünü kur. RAM ve bazı anakartlar için gerekli.
 2. [OpenRGB](https://openrgb.org/releases.html) 1.0 veya üstünü (.msi) kur. Kurulumda **Install System Service** seçeneğini işaretle.
-3. `rgb-kontrol.exe` dosyasını kalıcı bir klasöre koy ve aç. Uygulama hangi adımın eksik olduğunu kendisi gösterir.
+3. [rgb-kontrol.exe dosyasını indir](https://github.com/KAZAN3447/rgb-kontrol/raw/main/dagitim/rgb-kontrol.exe), kalıcı bir klasöre koy ve aç. Uygulama hangi adımın eksik olduğunu kendisi gösterir.
 4. **Aygıtlar ve ayarlar** bölümünde fanların bağlı olduğu ARGB girişine fan sayısını ve fan başına LED sayısını yaz, **Uygula**'ya bas. Bu sayı otomatik okunamaz, fanın kutusunda veya ürün sayfasında yazar.
 
 Armoury Crate, iCUE, Mystic Light, RGB Fusion gibi programlar aynı ışıkları yönetmeye çalışırsa renkler titrer. Birini seçip diğerlerini kapat.
