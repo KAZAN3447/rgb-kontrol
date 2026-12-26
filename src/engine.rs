@@ -106,6 +106,14 @@ impl Engine {
         let mut resized = false;
         for z in layout::build(&devs, &conf) {
             let size = (z.conf.fans * z.conf.leds).min(z.max_leds);
+            if size == 0 && self.inner.lock().unwrap().resized.remove(&z.key).is_some() {
+                // Bizim verdiğimiz sayı geri alındı, girişi boşalt.
+                match backend.resize_zone(devs[z.dev].id, z.index, 0) {
+                    Ok(()) => resized = true,
+                    Err(e) => crate::log(format!("{} / {}: giriş boşaltılamadı: {e}", z.device, z.name)),
+                }
+                continue;
+            }
             if !z.resizable || size == 0 || size == z.led_count {
                 continue;
             }
@@ -154,6 +162,18 @@ impl Engine {
     /// Seçilen bölgeyi birkaç saniye beyaz yakıp söndürür, kalanını karartır.
     pub fn identify(&self, key: &str) {
         self.inner.lock().unwrap().identify = Some((key.into(), Instant::now() + IDENTIFY));
+    }
+
+    /// Aynı bölge zaten yanıp sönüyorsa baştan başlatmaz.
+    pub fn keep_identifying(&self, key: &str) {
+        let mut g = self.inner.lock().unwrap();
+        if g.identify.as_ref().is_none_or(|(k, _)| k != key) {
+            g.identify = Some((key.into(), Instant::now() + IDENTIFY));
+        }
+    }
+
+    pub fn stop_identifying(&self) {
+        self.inner.lock().unwrap().identify = None;
     }
 
     pub fn device_count(&self) -> usize {
@@ -386,6 +406,27 @@ mod tests {
         assert_eq!(f.leds.lock().unwrap()[&0].len(), 39);
         let s = e.snapshot();
         assert_eq!((s.zones[1].segments, s.colors[1].len()), (3, 36));
+    }
+
+    #[test]
+    fn withdrawn_led_count_empties_the_header() {
+        let board = Device {
+            kind: TYPE_MOTHERBOARD,
+            name: "Kart".into(),
+            modes: vec![mode("Direct", FLAG_PER_LED)],
+            zones: vec![zone("Header 1", 0, 60, 0), zone("Header 2", 0, 60, 9)],
+            ..Device::default()
+        };
+        let mut cfg = solid(RED);
+        cfg.zones.insert("Kart#1/0".into(), crate::config::ZoneConf { group: None, fans: 1, leds: 40 });
+        let (e, _) = setup(cfg.clone(), vec![board]);
+        let counts = |e: &Engine| e.snapshot().zones.iter().map(|z| z.led_count).collect::<Vec<_>>();
+        assert_eq!(counts(&e), [40, 9]);
+        cfg.zones.get_mut("Kart#1/0").unwrap().leds = 0;
+        e.set_config(cfg);
+        e.reload().unwrap();
+        // Kullanıcının dokunmadığı ikinci giriş aygıttaki sayısını korur.
+        assert_eq!(counts(&e), [0, 9]);
     }
 
     #[test]

@@ -136,7 +136,8 @@ fn accessory_leds(id: u8) -> u32 {
         0x15 | 0x16 => 20,                                          // F120/F140 RGB Duo
         0x1C => 16,                                                 // F280 RGB Core
         0x1D..=0x1F => 24,                                          // F360/F420 RGB Core, Kraken Elite halkası
-        _ => 0,
+        0 => 0,
+        _ => HEADER_MAX_LEDS, // yeni bir aksesuar: takılı olduğu belli, hepsini yakacak kadar gönder
     }
 }
 
@@ -225,7 +226,7 @@ impl Backend for Nzxt {
     fn resize_zone(&self, _: u32, zone: usize, size: u32) -> Result<()> {
         let mut s = self.state.lock().unwrap();
         if let Some(m) = zone.checked_sub(1).and_then(|h| s.manual.get_mut(h)) {
-            *m = Some(size.min(HEADER_MAX_LEDS));
+            *m = (size > 0).then_some(size.min(HEADER_MAX_LEDS)); // 0: kartın bildirdiğine dön
         }
         Ok(())
     }
@@ -349,6 +350,9 @@ mod tests {
         let (n, b) = setup(&acc);
         let sizes = |n: &Nzxt| n.devices().unwrap()[0].zones.iter().map(|z| z.leds_count).collect::<Vec<_>>();
         assert_eq!(sizes(&n), [17, 36, 0, 0, 0, 0]);
+        b.lock().unwrap().accessories.extend([0x77, 0, 0, 0, 0, 0]); // tanınmayan aksesuar
+        assert_eq!(sizes(&n), [17, 36, 40, 0, 0, 0]);
+        b.lock().unwrap().accessories.truncate(7);
         n.resize_zone(DEVICE_ID, 4, 8).unwrap();
         n.resize_zone(DEVICE_ID, 5, 99).unwrap();
         assert_eq!(sizes(&n), [17, 36, 0, 0, 8, 40]);

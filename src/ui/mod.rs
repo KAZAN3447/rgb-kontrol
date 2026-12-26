@@ -1,6 +1,7 @@
 //! Ana pencere.
 
 mod devices;
+mod find;
 mod setup;
 mod stage;
 mod theme;
@@ -76,6 +77,7 @@ pub struct Window {
     error: Option<String>,
     drafts: HashMap<String, (u32, u32)>,
     autostart: bool,
+    search: Option<find::Search>,
 }
 
 impl Window {
@@ -94,6 +96,7 @@ impl Window {
             error: None,
             drafts: HashMap::new(),
             autostart: platform::autostart(),
+            search: None,
         }
     }
 
@@ -453,6 +456,7 @@ impl eframe::App for Window {
                 .show(ui, |ui| self.profiles(ui));
             egui::CentralPanel::default().frame(bar(BG, Margin::same(16))).show(ui, |ui| {
                 self.notices(ui, &snap, &status);
+                self.find_fans(ui, &snap);
                 if self.show_devices {
                     self.devices_view(ui, &snap);
                 } else {
