@@ -30,6 +30,7 @@ const HELP: &str = "RGB Kontrol
   --ayar-klasoru KLASÖR    ayarların tutulacağı klasör";
 
 static LOG: Mutex<Option<File>> = Mutex::new(None);
+static LOG_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 pub fn log(m: impl AsRef<str>) {
     let t = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -37,6 +38,12 @@ pub fn log(m: impl AsRef<str>) {
         Some(f) => drop(writeln!(f, "{t} {}", m.as_ref())),
         None => eprintln!("{}", m.as_ref()),
     }
+}
+
+/// Günlüğün tamamı; kullanıcı panoya kopyalayabilsin diye.
+pub fn log_text() -> String {
+    let path = LOG_PATH.lock().unwrap().clone();
+    path.and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default()
 }
 
 /// Pencere ve tepsi simgesi (RGBA, genişlik, yükseklik).
@@ -81,7 +88,10 @@ fn run() -> Result<(), String> {
         None => platform::config_dir().ok_or("ayar klasörü bulunamadı")?.join("RGBKontrol"),
     };
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    *LOG.lock().unwrap() = File::create(dir.join("gunluk.txt")).ok();
+    let log_path = dir.join("gunluk.txt");
+    *LOG.lock().unwrap() = File::create(&log_path).ok();
+    *LOG_PATH.lock().unwrap() = Some(log_path);
+    log(concat!("RGB Kontrol ", env!("CARGO_PKG_VERSION")));
 
     let path = dir.join("ayarlar.json");
     let (cfg, warning) = config::Config::load(&path);

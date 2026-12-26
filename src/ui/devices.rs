@@ -34,6 +34,10 @@ impl Window {
             }
             ui.add_space(16.0);
             ui.label(RichText::new("Ayarlar").font(bold(20.0)));
+            if ui.button("Günlüğü kopyala").on_hover_text("Bir sorun olursa ayrıntıları paylaşmak için").clicked()
+            {
+                ui.ctx().copy_text(crate::log_text());
+            }
             if platform::HAS_TRAY {
                 if switch(ui, self.autostart, "Windows'la birlikte başlat", GOOD).clicked() {
                     match platform::set_autostart(!self.autostart) {

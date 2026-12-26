@@ -1,10 +1,10 @@
 //! Ayarları, OpenRGB bağlantısını ve efekt motorunu birbirine bağlar.
 
-use crate::config::{Config, Groups, Profile, ZoneConf};
+use crate::config::{Config, Groups, NzxtMethods, Profile, ZoneConf};
 use crate::demo::Demo;
 use crate::engine::Engine;
 use crate::hardware::Hardware;
-use crate::nzxt::Nzxt;
+use crate::nzxt::{Busy, Nzxt};
 use crate::openrgb::{Backend, Client, Error, Result};
 use crate::platform::{self, Diag};
 use std::path::PathBuf;
@@ -55,6 +55,7 @@ impl Core {
             board: Arc::new(Nzxt::new()),
             state: Mutex::new(State { cfg, ..State::default() }),
         });
+        core.board.set_methods(core.config().nzxt);
         core.engine.spawn();
         if demo {
             core.set_demo(true);
@@ -262,6 +263,19 @@ impl Core {
     pub fn set_zone(self: &Arc<Self>, key: &str, z: ZoneConf) {
         self.update(|c| c.zones.insert(key.into(), z));
         self.reload();
+    }
+
+    /// Fan testini veya dinlemeyi başlatır; Busy::No bitirip efektlere döner.
+    pub fn set_board_busy(&self, busy: Busy) {
+        self.board.set_busy(busy);
+        if busy == Busy::No {
+            self.reload();
+        }
+    }
+
+    pub fn set_nzxt_methods(&self, m: NzxtMethods) {
+        self.update(|c| c.nzxt = m);
+        self.board.set_methods(m);
     }
 
     pub fn save_profile(&self, name: &str) {

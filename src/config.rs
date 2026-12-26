@@ -173,6 +173,26 @@ pub struct Profile {
     pub groups: Groups,
 }
 
+/// NZXT anakartında bir ışığa renk göndermenin yolu; fan testi hangisinin çalıştığını bulur.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Method {
+    /// Duran renk belleğe, hareketli renk doğrudan.
+    #[default]
+    Auto,
+    /// Yalnızca bellek. Kalıcı yazıldığı için animasyon gönderilmez.
+    Buffer,
+    Direct,
+    /// Kartın kendi "sabit renk" efekti.
+    Effect,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NzxtMethods {
+    pub onboard: Method,
+    pub headers: Method,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -181,6 +201,7 @@ pub struct Config {
     pub groups: Groups,
     pub zones: BTreeMap<String, ZoneConf>,
     pub profiles: Vec<Profile>,
+    pub nzxt: NzxtMethods,
 }
 
 impl Default for Config {
@@ -197,6 +218,7 @@ impl Default for Config {
         Config {
             address: "127.0.0.1:6742".into(),
             power: true,
+            nzxt: NzxtMethods::default(),
             groups: Groups::default(),
             zones: BTreeMap::new(),
             profiles: vec![

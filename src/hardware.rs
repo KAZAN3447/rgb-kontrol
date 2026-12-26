@@ -12,7 +12,7 @@ pub struct Hardware {
 
 impl Hardware {
     fn owner(&self, dev: u32) -> Result<&dyn Backend> {
-        if dev == nzxt::DEVICE_ID {
+        if dev >= nzxt::DEVICE_ID {
             return Ok(&*self.board);
         }
         self.openrgb.as_deref().ok_or(Error::Closed)
