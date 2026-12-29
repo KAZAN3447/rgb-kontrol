@@ -56,6 +56,8 @@ impl Core {
             state: Mutex::new(State { cfg, ..State::default() }),
         });
         core.board.set_methods(core.config().nzxt);
+        core.board.keep_alive();
+        crate::log(format!("anakart yöntemleri: {:?}", core.config().nzxt));
         core.engine.spawn();
         if demo {
             core.set_demo(true);

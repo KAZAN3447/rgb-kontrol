@@ -15,6 +15,8 @@ const TICK: Duration = Duration::from_millis(33);
 const IDENTIFY: Duration = Duration::from_secs(4);
 const RESUME_GAP: Duration = Duration::from_secs(5);
 const REFORCE: Duration = Duration::from_secs(6);
+/// Bilgisayar açılırken kart, hub veya başka bir program renkleri bizden sonra değiştirebilir.
+const STARTUP: [Duration; 3] = [Duration::from_secs(6), Duration::from_secs(30), Duration::from_secs(90)];
 
 #[derive(Default)]
 struct Inner {
@@ -27,7 +29,7 @@ struct Inner {
     phase: [f64; 4],
     identify: Option<(String, Instant)>,
     last: Option<SystemTime>,
-    reforce: Option<Instant>,
+    reforce: Vec<Instant>,    // her şeyin baştan yazılacağı anlar
     preview: Vec<Vec<Color>>, // bölge başına renkler
     logged: String,           // günlüğe son yazılan aygıt listesi
 }
@@ -84,6 +86,7 @@ impl Engine {
             g.zones = Arc::default();
             g.preview.clear();
             g.resized.clear();
+            g.reforce = STARTUP.map(|d| Instant::now() + d).to_vec();
         }
         self.do_reload()
     }
@@ -198,10 +201,10 @@ impl Engine {
         if dt > RESUME_GAP {
             // Uykudan dönen kartlar kendi varsayılan ışığına dönmüş olabilir.
             force = true;
-            g.reforce = Some(now + REFORCE);
-        } else if g.reforce.is_some_and(|t| now >= t) {
+            g.reforce = vec![now + REFORCE];
+        } else if g.reforce.iter().any(|t| now >= *t) {
             force = true;
-            g.reforce = None;
+            g.reforce.retain(|t| now < *t);
         }
         let step = dt.as_secs_f64().min(0.2);
         for (i, grp) in Group::ALL.into_iter().enumerate() {

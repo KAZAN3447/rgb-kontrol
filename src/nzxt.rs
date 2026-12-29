@@ -35,6 +35,8 @@ pub const TEST: [(Method, Color); 3] = [
     (Method::Direct, Color::new(0, 255, 0)),
     (Method::Effect, Color::new(0, 0, 255)),
 ];
+/// Doğrudan renk geçicidir; kart onu unutursa diye duran renk de bu aralıkla tazelenir.
+const REFRESH: Duration = Duration::from_secs(2);
 const QUERY_WAIT: Duration = Duration::from_millis(500);
 
 pub trait Port: Send {
@@ -60,6 +62,8 @@ struct State {
     /// Kanala son yazılan renkler; değişmeyen kanala yeniden yazılmaz.
     sent: [Vec<Color>; HEADERS + 1],
     changed: [Option<Instant>; HEADERS + 1],
+    /// Son yazmada kullanılan yöntem.
+    used: [Method; HEADERS + 1],
     methods: NzxtMethods,
     busy: Busy,
     no_ack: bool,
@@ -145,8 +149,25 @@ impl State {
         // Bellek yolu kalıcıdır; animasyonu oraya yazmak kartın belleğini yıpratır.
         let moving = self.changed[ch].replace(Instant::now()).is_some_and(|t| t.elapsed() < CALM);
         let method = if method == Method::Auto && moving { Method::Direct } else { method };
+        // Fanlar 1.2'de hiç yanmadı, bu efekti de gönderen fan testinden sonra yandı, bilgisayar
+        // yeniden açılınca söndü. Girişi hazırlayan komut büyük olasılıkla bu; açılışta yinelenir.
+        if self.sent[ch].is_empty() && ch != ONBOARD_CHANNEL && method != Method::Effect {
+            self.write(Method::Effect, ch, colors)?;
+        }
         self.write(method, ch, colors)?;
         self.sent[ch] = colors.to_vec();
+        self.used[ch] = method;
+        Ok(())
+    }
+
+    fn refresh(&mut self) -> Result<()> {
+        for ch in 0..self.sent.len() {
+            let idle = self.changed[ch].is_some_and(|t| t.elapsed() >= REFRESH);
+            if idle && self.used[ch] == Method::Direct && !self.sent[ch].is_empty() {
+                let colors = self.sent[ch].clone();
+                self.write(Method::Direct, ch, &colors)?;
+            }
+        }
         Ok(())
     }
 
@@ -198,6 +219,25 @@ impl Nzxt {
 
     pub fn set_methods(&self, m: NzxtMethods) {
         self.state.lock().unwrap().methods = m;
+    }
+
+    pub fn keep_alive(self: &Arc<Self>) {
+        let n = Arc::downgrade(self);
+        std::thread::spawn(move || {
+            while let Some(n) = n.upgrade() {
+                n.refresh();
+                drop(n);
+                std::thread::sleep(REFRESH);
+            }
+        });
+    }
+
+    /// Kart açık değilse açmaz; hata olursa sonraki yazma yeniden bağlanır.
+    fn refresh(&self) {
+        let mut s = self.state.lock().unwrap();
+        if s.port.is_some() && s.busy == Busy::No && s.refresh().is_err() {
+            s.port = None;
+        }
     }
 
     /// Denemeyi başlatır veya bitirir. Bitince motorun renkleri yeniden yazması gerekir.
@@ -408,7 +448,7 @@ impl Port for hidapi::HidDevice {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::VecDeque;
+    use std::collections::{BTreeMap, VecDeque};
     use std::sync::Arc;
 
     /// Kartın davranışını kaydedilen USB trafiğindeki gibi taklit eder.
@@ -419,6 +459,9 @@ mod tests {
         accessories: Vec<u8>,
         unplugged: bool,
         opened: usize,
+        /// Açılıştan beri kendi efekti başlatılmış kanallar ve yanan ilk renkleri (G, R, B).
+        ready: u8,
+        lit: BTreeMap<u8, [u8; 3]>,
     }
 
     struct FakePort(Arc<Mutex<Board>>);
@@ -438,6 +481,14 @@ mod tests {
             }
             assert_eq!(p.len(), PACKET);
             b.written.push(p.to_vec());
+            match p[..2] {
+                [0x2A, 0x04] => {
+                    b.ready |= p[2];
+                    b.lit.insert(p[2], [p[7], p[8], p[9]]);
+                }
+                [0x26, 0x04 | 0x14] if b.ready & p[2] != 0 => drop(b.lit.insert(p[2], [p[4], p[5], p[6]])),
+                _ => {}
+            }
             b.replies.push_back(packet(&[0xFF, 0x03], &[0x85, 0x05])); // araya giren durum paketi
             let reply =
                 if p[0] == 0x20 { packet(&[0x21, 0x03], &b.accessories) } else { packet(&[0xFF, 0x01], &p[..2]) };
@@ -503,7 +554,8 @@ mod tests {
         let mut c = vec![Color::BLACK; 36 + 8 + 40];
         c[36] = Color::new(1, 2, 3);
         n.update_leds(HEADERS_ID, &c).unwrap();
-        let w = take(&b);
+        let mut w = take(&b);
+        w.retain(|p| p[0] == 0x26);
         let masks: Vec<u8> = w.iter().step_by(2).map(|p| p[2]).collect();
         assert_eq!(masks, [0x01, 0x08, 0x10]);
         assert_eq!(w[2][4..7], [2, 1, 3]); // G, R, B
@@ -515,7 +567,43 @@ mod tests {
         assert_eq!(take(&b).len(), 1);
         n.update_mode(HEADERS_ID, 0, &Mode::default()).unwrap();
         n.update_leds(HEADERS_ID, &c).unwrap();
-        assert_eq!(take(&b).len(), 6);
+        assert_eq!(take(&b).len(), 9);
+    }
+
+    /// Kullanıcının kartında fanlar bilgisayar yeniden açılınca kopmuştu.
+    #[test]
+    fn headers_light_up_again_after_a_power_cycle() {
+        for method in [Method::Direct, Method::Buffer, Method::Effect, Method::Auto] {
+            let (n, b) = setup(&[6]);
+            n.set_methods(NzxtMethods { onboard: Method::Auto, headers: method });
+            n.resize_zone(HEADERS_ID, 4, 40).unwrap();
+            n.update_leds(HEADERS_ID, &[Color::new(1, 2, 3); 40]).unwrap();
+            assert_eq!(b.lock().unwrap().lit[&0x10], [2, 1, 3], "{method:?}");
+            // Elektrik gitti; kart hazırlığı unuttu, uygulama açılışta baştan yazıyor.
+            let mut board = b.lock().unwrap();
+            board.ready = 0;
+            board.lit.clear();
+            drop(board);
+            n.update_mode(HEADERS_ID, 0, &Mode::default()).unwrap();
+            n.update_leds(HEADERS_ID, &[Color::new(4, 5, 6); 40]).unwrap();
+            assert_eq!(b.lock().unwrap().lit[&0x10], [5, 4, 6], "{method:?}");
+        }
+    }
+
+    #[test]
+    fn direct_color_is_refreshed_but_permanent_ones_are_not() {
+        let (n, b) = setup(&[6]);
+        n.set_methods(NzxtMethods { onboard: Method::Auto, headers: Method::Direct });
+        n.resize_zone(HEADERS_ID, 4, 40).unwrap();
+        n.update_leds(DEVICE_ID, &[Color::WHITE; 17]).unwrap();
+        n.update_leds(HEADERS_ID, &[Color::WHITE; 40]).unwrap();
+        take(&b);
+        n.refresh();
+        assert!(take(&b).is_empty());
+        std::thread::sleep(REFRESH);
+        n.refresh();
+        let w = take(&b);
+        assert_eq!((w.len(), &w[0][..4]), (1, &[0x26, 0x14, 0x10, 0x10][..]));
     }
 
     /// 26 04 / 26 06 kalıcı belleğe yazar; hareketli renkler oraya gitmemeli.

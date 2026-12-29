@@ -5,7 +5,8 @@ Kullanıcıyla Türkçe, kısa ve sade konuş. Her seferinde tek bir şey iste.
 
 ## Şimdiki iş
 
-**Kasa fanlarının ışığını RGB Kontrol'den yönetmek.** Fanlar şu an çalışmıyor.
+**Kasa fanlarının ışığını RGB Kontrol'den yönetmek.** Fanlar 1.3'teki fan testinden sonra çalıştı, bilgisayar
+yeniden açılınca koptu: uygulamada görünüyor ama renk değişmiyor. 1.4 buna karşı yazıldı, gerçek kartta denenmedi.
 
 Bitti sayılması için: kullanıcı seçtiği rengi ve hareketli bir efekti kasa fanında gözüyle görmeli.
 Ardından yeni sürüm derlenip GitHub'da Releases'a konacak.
@@ -23,7 +24,8 @@ Ardından yeni sürüm derlenip GitHub'da Releases'a konacak.
 | Kart üstü ışıklar (kanal 6, 17 LED) | Gerçek kartta çalışıyor (`26 04` + `26 06`) |
 | Fanlar, sürüm 1.2 | Beş giriş `26 04` + `26 06` ile denendi, hiçbiri yanmadı |
 | Fanlar, NZXT CAM | Kullanıcı rengi CAM'den değiştirebiliyor; kablo ve hub sağlam |
-| Sürüm 1.3'teki fan testi | Yazıldı, kullanıcı henüz sonucunu bildirmedi |
+| Fanlar, sürüm 1.3 | Fan testinden sonra çalıştı, bilgisayar yeniden açılınca koptu |
+| Fanlar, sürüm 1.4 | Her açılışta girişe önce `2A 04` gönderir, duran `26 14` rengini 2 saniyede bir tazeler. Denenmedi |
 | OpenRGB | Bu kartı tanımıyor (2026 Kasım kodunda da yok) |
 
 1.2 denemesi sırasında NZXT CAM'in açık olup olmadığı bilinmiyor.
@@ -42,11 +44,12 @@ Ardından yeni sürüm derlenip GitHub'da Releases'a konacak.
 
 - `26 04` + `26 06`, Kraken 2024 Plus'ta **kalıcı belleğe** yazıyor. Hareketli efekt gönderme, yalnızca duran renkte kullan.
 - Kanal düzeni tahmini: 1-3 NZXT RGB girişleri, 4-5 ARGB girişleri, 6 kart üstü. Yalnızca 6 doğrulandı.
-- NZXT, üçüncü parti ARGB aygıtlarda CAM'de aygıt türü ve LED sayısının elle seçildiğini söylüyor. Kart bunun için ayrı bir ayar komutu istiyor olabilir; en güçlü şüphe bu.
+- NZXT, üçüncü parti ARGB aygıtlarda CAM'de aygıt türü ve LED sayısının elle seçildiğini söylüyor. Kart bunun için ayrı bir ayar komutu istiyor olabilir. 1.4 yetmezse sıradaki şüphe bu.
 
 ## Sıradaki adımlar
 
-1. Kullanıcıdan NZXT CAM'i tamamen kapatmasını iste. `rgb-kontrol.exe` 1.3'te **Fanları bul**'u çalıştırsın. Kırmızı `26 04`, yeşil `26 14`, mavi `2A 04` demek.
+0. Önce 1.4'ü dene: bilgisayarı kapatıp açınca fanlar geliyor mu? Geliyorsa aşağıdakilere gerek yok.
+1. Kullanıcıdan NZXT CAM'i tamamen kapatmasını iste. `rgb-kontrol.exe` içinde **Fanları bul**'u çalıştırsın. Kırmızı `26 04`, yeşil `26 14`, mavi `2A 04` demek.
 2. `%APPDATA%\RGBKontrol\gunluk.txt` dosyasını oku: aksesuar listesi, komut onayları ve kullanıcının cevapları orada.
 3. Hiçbir renk görünmediyse aynı ekrandaki dinleme adımıyla CAM'in hangi komutları kullandığını bul. Bu yalnızca komut adını verir, içeriği vermez.
 4. İçerik gerekiyorsa USB trafiğini kaydet (Wireshark + USBPcap; kurmadan önce kullanıcıya sor). CAM'de fan rengi kırmızıdan maviye alınırken `1E71:2025` aygıtına giden 512 baytlık paketlere bak.
